@@ -1,0 +1,18 @@
+{
+  "name": "jingle-studio-ai",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "tsx server.ts",
+    "dev": "tsx server.ts"
+  },
+  "dependencies": {
+    "@google/genai": "^3.9.0",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "firebase-admin": "^14.6.0",
+    "transbank-sdk": "^6.1.1",
+    "tsx": "^4.21.0"
+  }
+}

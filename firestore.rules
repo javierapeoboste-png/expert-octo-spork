@@ -1,0 +1,405 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 1: Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Pillar 3: Primitives & Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'javierapeoboste@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admin_users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admin_users/$(request.auth.uid)).data.active == true
+      );
+    }
+
+    // Pillar 2: Validation Blueprints (never call existing() or diff() inside these)
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'role', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        data.role in ['customer', 'admin'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSong(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'brandName', 'businessDescription', 'promoType',
+          'musicStyle', 'mood', 'voiceType', 'title', 'lyrics',
+          'status', 'isUnlocked', 'previewDuration', 'fullDuration',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'brandName', 'slogan', 'businessDescription', 'promoType',
+          'musicStyle', 'customStyle', 'mood', 'keyPhrases', 'voiceType',
+          'title', 'lyrics', 'status', 'isUnlocked', 'previewDuration',
+          'fullDuration', 'hasVideo', 'videoPreviewDuration', 'unlockedOrderId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.userId) &&
+        data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 120 &&
+        (!('slogan' in data) || (data.slogan is string && data.slogan.size() <= 180)) &&
+        data.businessDescription is string && data.businessDescription.size() >= 1 && data.businessDescription.size() <= 800 &&
+        data.promoType is string && data.promoType.size() >= 1 && data.promoType.size() <= 80 &&
+        data.musicStyle is string && data.musicStyle.size() >= 1 && data.musicStyle.size() <= 80 &&
+        (!('customStyle' in data) || (data.customStyle is string && data.customStyle.size() <= 80)) &&
+        data.mood is string && data.mood.size() >= 1 && data.mood.size() <= 80 &&
+        (!('keyPhrases' in data) || (data.keyPhrases is string && data.keyPhrases.size() <= 600)) &&
+        data.voiceType in ['femenina', 'masculina', 'duo', 'automatica'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.lyrics is string && data.lyrics.size() >= 1 && data.lyrics.size() <= 4000 &&
+        data.status in ['generating', 'ready', 'failed'] &&
+        data.isUnlocked is bool &&
+        data.previewDuration is number && data.previewDuration >= 0 && data.previewDuration <= 600 &&
+        data.fullDuration is number && data.fullDuration >= 0 && data.fullDuration <= 1200 &&
+        (!('hasVideo' in data) || data.hasVideo is bool) &&
+        (!('videoPreviewDuration' in data) || (data.videoPreviewDuration is number && data.videoPreviewDuration >= 0 && data.videoPreviewDuration <= 600)) &&
+        (!('unlockedOrderId' in data) || (data.unlockedOrderId is string && data.unlockedOrderId.size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'id', 'buyOrder', 'userId', 'songId', 'brandName', 'songTitle',
+          'amount', 'currency', 'discountApplied', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'buyOrder', 'userId', 'songId', 'brandName', 'songTitle',
+          'amount', 'currency', 'discountApplied', 'promotionCode', 'status',
+          'webpayToken', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.buyOrder is string && data.buyOrder.size() >= 1 && data.buyOrder.size() <= 64 &&
+        isValidId(data.userId) &&
+        isValidId(data.songId) &&
+        data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 120 &&
+        data.songTitle is string && data.songTitle.size() >= 1 && data.songTitle.size() <= 160 &&
+        data.amount is number && data.amount >= 0 && data.amount <= 10000000 &&
+        data.currency == 'CLP' &&
+        data.discountApplied is number && data.discountApplied >= 0 && data.discountApplied <= 100 &&
+        (!('promotionCode' in data) || (data.promotionCode is string && data.promotionCode.size() <= 40)) &&
+        data.status in ['pending', 'paid', 'failed', 'cancelled'] &&
+        (!('webpayToken' in data) || (data.webpayToken is string && data.webpayToken.size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'id', 'orderId', 'songId', 'userId', 'buyOrder', 'amount',
+          'authorizationCode', 'status', 'receiptSignature', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'orderId', 'songId', 'userId', 'buyOrder', 'amount',
+          'authorizationCode', 'cardLast4', 'paymentTypeCode', 'status',
+          'receiptSignature', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.orderId) &&
+        isValidId(data.songId) &&
+        isValidId(data.userId) &&
+        data.buyOrder is string && data.buyOrder.size() >= 1 && data.buyOrder.size() <= 64 &&
+        data.amount is number && data.amount >= 0 && data.amount <= 10000000 &&
+        data.authorizationCode is string && data.authorizationCode.size() >= 1 && data.authorizationCode.size() <= 64 &&
+        (!('cardLast4' in data) || (data.cardLast4 is string && data.cardLast4.size() <= 8)) &&
+        (!('paymentTypeCode' in data) || (data.paymentTypeCode is string && data.paymentTypeCode.size() <= 16)) &&
+        data.status in ['AUTHORIZED', 'FAILED', 'REVERSED'] &&
+        data.receiptSignature is string && data.receiptSignature.size() >= 16 && data.receiptSignature.size() <= 256 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'priceClp', 'salesEnabled', 'discountPercent', 'previewDurationSeconds',
+          'unlockHeadline', 'unlockDescription', 'musicProvider', 'webpayEnvironment', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'priceClp', 'salesEnabled', 'discountPercent', 'previewDurationSeconds',
+          'unlockHeadline', 'unlockDescription', 'musicProvider', 'webpayEnvironment', 'updatedAt'
+        ]) &&
+        data.priceClp is number && data.priceClp >= 50 && data.priceClp <= 10000000 &&
+        data.salesEnabled is bool &&
+        data.discountPercent is number && data.discountPercent >= 0 && data.discountPercent <= 95 &&
+        data.previewDurationSeconds is number && data.previewDurationSeconds >= 10 && data.previewDurationSeconds <= 180 &&
+        data.unlockHeadline is string && data.unlockHeadline.size() >= 1 && data.unlockHeadline.size() <= 160 &&
+        data.unlockDescription is string && data.unlockDescription.size() >= 1 && data.unlockDescription.size() <= 400 &&
+        data.musicProvider is string && data.musicProvider.size() >= 1 && data.musicProvider.size() <= 80 &&
+        data.webpayEnvironment in ['integration', 'production'] &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPromotion(data) {
+      return data.keys().hasAll(['id', 'code', 'description', 'discountPercent', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'code', 'description', 'discountPercent', 'active', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.code is string && data.code.size() >= 2 && data.code.size() <= 40 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 200 &&
+        data.discountPercent is number && data.discountPercent >= 1 && data.discountPercent <= 95 &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'active', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.role in ['super_admin', 'admin'] &&
+        data.active is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // Users Collection (PII isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUser(incoming()) &&
+        incoming().uid == userId &&
+        incoming().role == 'customer' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          docId == 'info' &&
+          isOwner(userId) &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().uid == userId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          docId == 'info' &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt'])));
+        allow delete: if isAdmin() && isValidId(userId) && isValidId(docId);
+      }
+    }
+
+    // Songs Collection
+    match /songs/{songId} {
+      allow get: if isValidId(songId) && (
+        (isSignedIn() && existing().userId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(songId) &&
+        isValidSong(incoming()) &&
+        incoming().id == songId &&
+        incoming().userId == request.auth.uid &&
+        incoming().isUnlocked == false &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(songId) &&
+        isValidSong(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            existing().isUnlocked == false &&
+            incoming().isUnlocked == true &&
+            'unlockedOrderId' in incoming() &&
+            isValidId(incoming().unlockedOrderId) &&
+            existsAfter(/databases/$(database)/documents/payments/$(incoming().unlockedOrderId)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['isUnlocked', 'unlockedOrderId', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(songId);
+    }
+
+    // Orders Collection
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        (isSignedIn() && existing().userId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().id == orderId &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/songs/$(incoming().songId)) &&
+        get(/databases/$(database)/documents/songs/$(incoming().songId)).data.userId == request.auth.uid;
+      allow update: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().songId == existing().songId &&
+        incoming().buyOrder == existing().buyOrder &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            existing().status == 'pending' && (
+              (
+                incoming().status == 'paid' &&
+                existsAfter(/databases/$(database)/documents/payments/$(orderId)) &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              ) ||
+              (
+                incoming().status in ['failed', 'cancelled'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              ) ||
+              (
+                incoming().status == 'pending' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['webpayToken', 'updatedAt'])
+              )
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // Payments Collection
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (
+        (isSignedIn() && existing().userId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(paymentId) &&
+        isValidPayment(incoming()) &&
+        incoming().id == paymentId &&
+        incoming().orderId == paymentId &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'AUTHORIZED' &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/orders/$(incoming().orderId)) &&
+        get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.userId == request.auth.uid;
+      allow update: if isAdmin() && isValidId(paymentId) && isValidPayment(incoming());
+      allow delete: if false;
+    }
+
+    // Commercial Settings (public readable for storefront pricing, admin-only writes)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'commercial';
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() &&
+        isValidId(settingId) &&
+        settingId == 'commercial' &&
+        isValidSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Promotions (public single-get by promo code or admin list, admin-only writes)
+    match /promotions/{promotionId} {
+      allow get: if isValidId(promotionId);
+      allow list: if isAdmin() || (isSignedIn() && existing().active == true);
+      allow create: if isAdmin() &&
+        isValidId(promotionId) &&
+        isValidPromotion(incoming()) &&
+        incoming().id == promotionId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(promotionId) &&
+        isValidPromotion(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(promotionId);
+    }
+
+    // Admin Users Registry
+    match /admin_users/{adminId} {
+      allow get: if isValidId(adminId) && (isAdmin() || (isSignedIn() && request.auth.uid == adminId));
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(adminId) &&
+        isValidAdminUser(incoming()) &&
+        incoming().uid == adminId &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(adminId) &&
+        isValidAdminUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+  }
+}

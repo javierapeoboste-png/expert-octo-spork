@@ -1,0 +1,76 @@
+[build]
+  publish = "."
+
+# Seguridad: nunca exponer archivos de entorno, backend o configuración en Netlify
+[[redirects]]
+  from = "/.env"
+  to = "/404"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/.env.example"
+  to = "/404"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/server.ts"
+  to = "/404"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/server/*"
+  to = "/404"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/package.json"
+  to = "/404"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/firebase-applet-config.json"
+  to = "/404"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/firestore.rules"
+  to = "/404"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/README.txt"
+  to = "/404"
+  status = 404
+  force = true
+
+# Proxy de API hacia tu servidor Node + FFmpeg (Render, Railway, Fly.io o VPS)
+# Descomenta las siguientes 4 líneas y reemplaza TU-BACKEND-NODE por la URL real de tu backend:
+# [[redirects]]
+#   from = "/api/*"
+#   to = "https://TU-BACKEND-NODE.onrender.com/api/:splat"
+#   status = 200
+#   force = true
+
+# Rutas limpias para panel administrador (HTML separado)
+[[redirects]]
+  from = "/admin"
+  to = "/admin.html"
+  status = 200
+
+[[redirects]]
+  from = "/admin/"
+  to = "/admin.html"
+  status = 200
+
+# Fallback SPA para el sitio cliente
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
